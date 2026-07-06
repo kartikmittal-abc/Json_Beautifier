@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSON Formatter</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0d;
+      --bg2: #161616;
+      --bg3: #1f1f1f;
+      --border: rgba(255,255,255,0.08);
+      --border-hover: rgba(255,255,255,0.18);
+      --text: #f0ede6;
+      --muted: #888780;
+      --accent: #5DCAA5;
+      --accent-dim: rgba(93,202,165,0.12);
+      --accent-border: rgba(93,202,165,0.35);
+      --error: #E24B4A;
+      --error-dim: rgba(226,75,74,0.1);
+      --string: #9FE1CB;
+      --number: #FAC775;
+      --bool: #AFA9EC;
+      --null: #F09595;
+      --key: #f0ede6;
+      --punct: #888780;
+      --radius: 10px;
+      --mono: 'JetBrains Mono', 'Fira Mono', monospace;
+      --display: 'Syne', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--display);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: 2rem 2.5rem 1.5rem;
+      display: flex;
+      align-items: baseline;
+      gap: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    header span {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      min-height: 0;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      min-height: 0;
+    }
+
+    .pane:last-child { border-right: none; }
+
+    .pane-header {
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+      flex-shrink: 0;
+    }
+
+    .pane-label {
+      font-size: 0.65rem;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .pane-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    button {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s;
+      letter-spacing: 0.04em;
+    }
+
+    button:hover {
+      border-color: var(--border-hover);
+      color: var(--text);
+      background: var(--bg3);
+    }
+
+    button.primary {
+      border-color: var(--accent-border);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    button.primary:hover {
+      background: rgba(93,202,165,0.2);
+    }
+
+    textarea {
+      flex: 1;
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      line-height: 1.65;
+      padding: 1.25rem 1.5rem;
+      border: none;
+      resize: none;
+      outline: none;
+      tab-size: 2;
+      min-height: 400px;
+    }
+
+    textarea::placeholder { color: var(--muted); opacity: 0.5; }
+
+    .output-body {
+      flex: 1;
+      overflow: auto;
+      padding: 1.25rem 1.5rem;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      line-height: 1.65;
+      min-height: 400px;
+      background: var(--bg);
+    }
+
+    .output-body.error-state {
+      background: var(--error-dim);
+    }
+
+    .error-msg {
+      color: var(--error);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 0.5rem 0;
+      white-space: pre-wrap;
+    }
+
+    .json-tree { white-space: pre-wrap; word-break: break-all; }
+    .s { color: var(--string); }
+    .n { color: var(--number); }
+    .b { color: var(--bool); }
+    .nl { color: var(--null); }
+    .k { color: var(--key); font-weight: 500; }
+    .p { color: var(--punct); }
+
+    .toolbar {
+      padding: 0.75rem 1.5rem;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      background: var(--bg2);
+      flex-shrink: 0;
+    }
+
+    .toolbar .spacer { flex: 1; }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .status-dot.ok { background: var(--accent); }
+    .status-dot.err { background: var(--error); }
+
+    .stat {
+      font-family: var(--mono);
+      font-size: 0.67rem;
+      color: var(--muted);
+    }
+
+    .indent-select {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .indent-select:hover { border-color: var(--border-hover); color: var(--text); }
+
+    @media (max-width: 700px) {
+      .workspace { grid-template-columns: 1fr; }
+      .pane { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>JSON Formatter</h1>
+    <span>paste · format · copy</span>
+  </header>
+
+  <div class="workspace">
+    <div class="pane">
+      <div class="pane-header">
+        <span class="pane-label">Input</span>
+        <div class="pane-actions">
+          <button onclick="loadSample()">sample</button>
+          <button onclick="clearInput()">clear</button>
+          <button class="primary" onclick="formatJSON()">format ↵</button>
+        </div>
+      </div>
+      <textarea id="input" placeholder='Paste your JSON here…&#10;&#10;{"name":"example","values":[1,2,3]}'
+        oninput="autoFormat()" onkeydown="handleTab(event)"></textarea>
+      <div class="toolbar">
+        <div class="status-dot" id="input-dot"></div>
+        <span class="stat" id="input-stat">—</span>
+        <div class="spacer"></div>
+        <label style="font-size:0.67rem;color:var(--muted);font-family:var(--mono)">indent</label>
+        <select class="indent-select" id="indent-size" onchange="formatJSON()">
+          <option value="2" selected>2 spaces</option>
+          <option value="4">4 spaces</option>
+          <option value="tab">tabs</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="pane">
+      <div class="pane-header">
+        <span class="pane-label">Output</span>
+        <div class="pane-actions">
+          <button onclick="minifyJSON()">minify</button>
+          <button onclick="sortKeys()">sort keys</button>
+          <button class="primary" id="copy-btn" onclick="copyOutput()">copy</button>
+        </div>
+      </div>
+      <div class="output-body" id="output">
+        <span style="color:var(--muted);font-size:0.78rem">Formatted JSON will appear here…</span>
+      </div>
+      <div class="toolbar">
+        <div class="status-dot" id="output-dot"></div>
+        <span class="stat" id="output-stat">—</span>
+        <div class="spacer"></div>
+        <button onclick="downloadJSON()">download .json</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lastParsed = null;
+    let lastFormatted = '';
+
+    function getIndent() {
+      const v = document.getElementById('indent-size').value;
+      return v === 'tab' ? '\t' : parseInt(v);
+    }
+
+    function syntaxHighlight(json) {
+      return json
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+\.?\d*([eE][+-]?\d+)?)/g, (match) => {
+          if (/^"/.test(match)) {
+            if (/:$/.test(match)) return `<span class="k">${match}</span>`;
+            return `<span class="s">${match}</span>`;
+          }
+          if (/true|false/.test(match)) return `<span class="b">${match}</span>`;
+          if (/null/.test(match)) return `<span class="nl">${match}</span>`;
+          return `<span class="n">${match}</span>`;
+        })
+        .replace(/([{}\[\],:])/g, '<span class="p">$1</span>');
+    }
+
+    function formatJSON() {
+      const raw = document.getElementById('input').value.trim();
+      const out = document.getElementById('output');
+      const dot = document.getElementById('output-dot');
+      const stat = document.getElementById('output-stat');
+      const inDot = document.getElementById('input-dot');
+      const inStat = document.getElementById('input-stat');
+
+      if (!raw) {
+        out.innerHTML = '<span style="color:var(--muted);font-size:0.78rem">Formatted JSON will appear here…</span>';
+        out.classList.remove('error-state');
+        resetStats();
+        lastParsed = null; lastFormatted = '';
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(raw);
+        lastParsed = parsed;
+        const indent = getIndent();
+        const formatted = JSON.stringify(parsed, null, indent);
+        lastFormatted = formatted;
+
+        out.classList.remove('error-state');
+        out.innerHTML = '<div class="json-tree">' + syntaxHighlight(formatted) + '</div>';
+        dot.className = 'status-dot ok';
+        inDot.className = 'status-dot ok';
+
+        const lines = formatted.split('\n').length;
+        const bytes = new Blob([formatted]).size;
+        stat.textContent = `${lines} lines · ${formatBytes(bytes)}`;
+        inStat.textContent = `${countKeys(parsed)} keys`;
+      } catch (e) {
+        lastParsed = null; lastFormatted = '';
+        out.classList.add('error-state');
+        out.innerHTML = '<span class="error-msg">' + e.message + '</span>';
+        dot.className = 'status-dot err';
+        inDot.className = 'status-dot err';
+        stat.textContent = 'invalid json';
+        inStat.textContent = 'invalid json';
+      }
+    }
+
+    function autoFormat() {
+      const raw = document.getElementById('input').value.trim();
+      const inDot = document.getElementById('input-dot');
+      const inStat = document.getElementById('input-stat');
+      if (!raw) { inDot.className = 'status-dot'; inStat.textContent = '—'; }
+      else {
+        try { JSON.parse(raw); inDot.className = 'status-dot ok'; inStat.textContent = 'valid'; }
+        catch { inDot.className = 'status-dot err'; inStat.textContent = 'invalid'; }
+      }
+      formatJSON();
+    }
+
+    function minifyJSON() {
+      if (!lastParsed) return;
+      const minified = JSON.stringify(lastParsed);
+      const out = document.getElementById('output');
+      out.innerHTML = '<div class="json-tree">' + syntaxHighlight(minified) + '</div>';
+      lastFormatted = minified;
+      document.getElementById('output-stat').textContent = `1 line · ${formatBytes(new Blob([minified]).size)}`;
+    }
+
+    function sortKeys() {
+      if (!lastParsed) return;
+      const sorted = sortObject(lastParsed);
+      lastParsed = sorted;
+      const indent = getIndent();
+      const formatted = JSON.stringify(sorted, null, indent);
+      lastFormatted = formatted;
+      const out = document.getElementById('output');
+      out.innerHTML = '<div class="json-tree">' + syntaxHighlight(formatted) + '</div>';
+    }
+
+    function sortObject(obj) {
+      if (Array.isArray(obj)) return obj.map(sortObject);
+      if (obj !== null && typeof obj === 'object') {
+        return Object.keys(obj).sort().reduce((acc, k) => { acc[k] = sortObject(obj[k]); return acc; }, {});
+      }
+      return obj;
+    }
+
+    function copyOutput() {
+      if (!lastFormatted) return;
+      const btn = document.getElementById('copy-btn');
+      const succeed = () => { btn.textContent = 'copied!'; setTimeout(() => btn.textContent = 'copy', 1500); };
+      const fail = () => { btn.textContent = 'failed'; setTimeout(() => btn.textContent = 'copy', 1500); };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastFormatted).then(succeed).catch(() => fallbackCopy(succeed, fail));
+      } else {
+        fallbackCopy(succeed, fail);
+      }
+    }
+
+    function fallbackCopy(succeed, fail) {
+      const ta = document.createElement('textarea');
+      ta.value = lastFormatted;
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy') ? succeed() : fail();
+      } catch { fail(); }
+      document.body.removeChild(ta);
+    }
+
+    function downloadJSON() {
+      if (!lastFormatted) return;
+      const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(lastFormatted);
+      const a = document.createElement('a');
+      a.href = dataUri;
+      a.download = 'formatted.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function clearInput() {
+      document.getElementById('input').value = '';
+      autoFormat();
+    }
+
+    function loadSample() {
+      document.getElementById('input').value = JSON.stringify({
+        "user": { "id": 42, "name": "Priya Sharma", "active": true, "roles": ["admin", "editor"] },
+        "metadata": { "created": "2026-04-18T10:30:00Z", "version": 3, "tags": null },
+        "scores": [98.5, 87.3, 100.0],
+        "config": { "theme": "dark", "notifications": false, "limits": { "daily": 500, "monthly": 10000 } }
+      }, null, 2);
+      autoFormat();
+    }
+
+    function handleTab(e) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const ta = e.target;
+        const s = ta.selectionStart, en = ta.selectionEnd;
+        ta.value = ta.value.substring(0, s) + '  ' + ta.value.substring(en);
+        ta.selectionStart = ta.selectionEnd = s + 2;
+      }
+    }
+
+    function countKeys(obj, count = 0) {
+      if (obj && typeof obj === 'object') {
+        Object.keys(obj).forEach(k => { count++; count = countKeys(obj[k], count); });
+      }
+      return count;
+    }
+
+    function formatBytes(b) {
+      if (b < 1024) return b + ' B';
+      return (b / 1024).toFixed(1) + ' KB';
+    }
+
+    function resetStats() {
+      ['input-dot', 'output-dot'].forEach(id => document.getElementById(id).className = 'status-dot');
+      ['input-stat', 'output-stat'].forEach(id => document.getElementById(id).textContent = '—');
+    }
+  </script>
+</body>
+</html>
