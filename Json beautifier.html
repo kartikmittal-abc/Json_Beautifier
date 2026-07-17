@@ -32,6 +32,31 @@
       --display: 'Syne', sans-serif;
     }
 
+    :root.light-mode {
+      --bg: #faf9f6;
+      --bg2: #f0eee9;
+      --bg3: #e6e3dc;
+      --border: rgba(0,0,0,0.08);
+      --border-hover: rgba(0,0,0,0.15);
+      --text: #1a1a1a;
+      --muted: #706f6a;
+      --accent: #0f766e;
+      --accent-dim: rgba(15,118,110,0.08);
+      --accent-border: rgba(15,118,110,0.3);
+      --error: #c2410c;
+      --error-dim: rgba(194,65,12,0.06);
+      --string: #0369a1;
+      --number: #b45309;
+      --bool: #6d28d9;
+      --null: #be123c;
+      --key: #1a1a1a;
+      --punct: #706f6a;
+    }
+
+    body, textarea, .pane-header, .toolbar, header, button, select, .output-body, .error-details pre {
+      transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
     body {
       background: var(--bg);
       color: var(--text);
@@ -44,10 +69,39 @@
     header {
       padding: 2rem 2.5rem 1.5rem;
       display: flex;
-      align-items: baseline;
-      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
       border-bottom: 1px solid var(--border);
     }
+
+    .theme-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s;
+      padding: 0;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--border-hover);
+      background: var(--bg3);
+    }
+
+    .theme-btn .sun-icon { display: none; }
+    .theme-btn .moon-icon { display: block; }
+    
+    :root:not(.light-mode) .theme-btn .sun-icon { display: block; }
+    :root:not(.light-mode) .theme-btn .moon-icon { display: none; }
+    
+    :root.light-mode .theme-btn .sun-icon { display: none; }
+    :root.light-mode .theme-btn .moon-icon { display: block; }
 
     header h1 {
       font-size: 1.1rem;
@@ -232,8 +286,14 @@
 </head>
 <body>
   <header>
-    <h1>JSON Formatter</h1>
-    <span>paste · format · copy</span>
+    <div style="display: flex; align-items: baseline; gap: 1rem;">
+      <h1>JSON Formatter</h1>
+      <span>paste · format · copy</span>
+    </div>
+    <button id="theme-toggle" class="theme-btn" onclick="toggleTheme()" aria-label="Toggle theme">
+      <svg class="sun-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      <svg class="moon-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
   </header>
 
   <div class="workspace">
@@ -341,7 +401,27 @@
       } catch (e) {
         lastParsed = null; lastFormatted = '';
         out.classList.add('error-state');
-        out.innerHTML = '<span class="error-msg">' + e.message + '</span>';
+        
+        const { pos, line, col } = parseJsonError(e, raw);
+        let errorHtml = `<span class="error-msg">${escapeHtml(e.message)}</span>`;
+        
+        if (pos !== -1) {
+          errorHtml += `
+            <div class="error-details" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid rgba(226, 75, 74, 0.2);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+                <span style="font-size: 0.72rem; color: var(--muted); font-family: var(--mono);">
+                  Line ${line}, Column ${col} (Char ${pos})
+                </span>
+                <button class="primary" style="font-size: 0.65rem; padding: 2px 8px;" onclick="goToError(${pos})">
+                  Jump to Error
+                </button>
+              </div>
+              <pre style="background: rgba(0,0,0,0.15); padding: 0.75rem; border-radius: 6px; font-family: var(--mono); font-size: 0.75rem; overflow-x: auto; color: var(--text); border: 1px solid var(--border); white-space: pre;">${generateSnippetHtml(raw, pos)}</pre>
+            </div>
+          `;
+        }
+        
+        out.innerHTML = errorHtml;
         dot.className = 'status-dot err';
         inDot.className = 'status-dot err';
         stat.textContent = 'invalid json';
@@ -466,6 +546,101 @@
     function resetStats() {
       ['input-dot', 'output-dot'].forEach(id => document.getElementById(id).className = 'status-dot');
       ['input-stat', 'output-stat'].forEach(id => document.getElementById(id).textContent = '—');
+    }
+
+    // --- Parsing and Highlighting JSON Errors ---
+    function parseJsonError(e, raw) {
+      const message = e.message;
+      let pos = -1;
+      let line = -1;
+      let col = -1;
+
+      // Extract position from message (V8 style: "at position X" / "at index X")
+      const posMatch = message.match(/position\s+(\d+)/i) || message.match(/char(acter)?\s+(\d+)/i) || message.match(/at\s+(\d+)/i);
+      if (posMatch) {
+        pos = parseInt(posMatch[1] || posMatch[2] || posMatch[0].match(/\d+/)[0], 10);
+      } else {
+        // Firefox style: "line X column Y"
+        const lineColMatch = message.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+        if (lineColMatch) {
+          line = parseInt(lineColMatch[1], 10);
+          col = parseInt(lineColMatch[2], 10);
+          pos = getIndexFromLineCol(raw, line, col);
+        }
+      }
+
+      // Calculate line and col if we only have position
+      if (pos !== -1 && (line === -1 || col === -1)) {
+        const substring = raw.substring(0, pos);
+        const lines = substring.split('\n');
+        line = lines.length;
+        col = lines[lines.length - 1].length + 1;
+      }
+
+      return { pos, line, col };
+    }
+
+    function getIndexFromLineCol(raw, line, col) {
+      const lines = raw.split('\n');
+      let pos = 0;
+      for (let i = 0; i < line - 1; i++) {
+        if (i < lines.length) {
+          pos += lines[i].length + 1; // +1 for newline character
+        }
+      }
+      pos += col - 1;
+      return pos;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function generateSnippetHtml(raw, pos) {
+      if (pos < 0 || pos > raw.length) return '';
+      const start = Math.max(0, pos - 25);
+      const end = Math.min(raw.length, pos + 25);
+      
+      const before = raw.substring(start, pos);
+      const target = raw[pos] || ' ';
+      const after = raw.substring(pos + 1, end);
+      
+      const escBefore = escapeHtml(before.replace(/\r?\n/g, '↵'));
+      const escTarget = escapeHtml(target.replace(/\r?\n/g, '↵'));
+      const escAfter = escapeHtml(after.replace(/\r?\n/g, '↵'));
+      
+      const highlightedTarget = `<span style="background: var(--error); color: white; padding: 0 4px; border-radius: 2px; font-weight: bold;">${escTarget}</span>`;
+      
+      const beforeLength = before.replace(/\r?\n/g, '↵').length;
+      const spaces = ' '.repeat(beforeLength);
+      const indicator = `<span style="color: var(--error); font-weight: bold;">${spaces}^</span>`;
+      
+      return escBefore + highlightedTarget + escAfter + '\n' + indicator;
+    }
+
+    function goToError(pos) {
+      const ta = document.getElementById('input');
+      ta.focus();
+      ta.setSelectionRange(pos, pos + 1);
+    }
+
+    // --- Theme (Light / Dark Mode) ---
+    function toggleTheme() {
+      const root = document.documentElement;
+      if (root.classList.contains('light-mode')) {
+        root.classList.remove('light-mode');
+        localStorage.setItem('theme', 'dark');
+      } else {
+        root.classList.add('light-mode');
+        localStorage.setItem('theme', 'light');
+      }
+    }
+
+    // Initialize Theme
+    const savedTheme = localStorage.getItem('theme');
+    const systemPrefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+    if (savedTheme === 'light' || (!savedTheme && systemPrefersLight)) {
+      document.documentElement.classList.add('light-mode');
     }
   </script>
 </body>
