@@ -67,7 +67,7 @@
     }
 
     header {
-      padding: 2rem 2.5rem 1.5rem;
+      padding: 1.25rem 2.5rem 1rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -236,7 +236,7 @@
     .p { color: var(--punct); }
 
     .toolbar {
-      padding: 0.75rem 1.5rem;
+      padding: 0.4rem 1.5rem;
       display: flex;
       gap: 8px;
       align-items: center;
@@ -286,9 +286,12 @@
 </head>
 <body>
   <header>
-    <div style="display: flex; align-items: baseline; gap: 1rem;">
-      <h1>JSON Formatter</h1>
-      <span>paste · format · copy</span>
+    <div style="display: flex; flex-direction: column; gap: 0.25rem;">
+      <span style="font-size: 0.65rem; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase;">no data stored — runs entirely in your browser</span>
+      <div style="display: flex; align-items: baseline; gap: 1rem;">
+        <h1>JSON Formatter</h1>
+        <span>paste · format · copy</span>
+      </div>
     </div>
     <button id="theme-toggle" class="theme-btn" onclick="toggleTheme()" aria-label="Toggle theme">
       <svg class="sun-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
@@ -341,6 +344,10 @@
       </div>
     </div>
   </div>
+
+  <footer style="text-align: center; padding: 0.5rem; border-top: 1px solid var(--border); background: var(--bg2); font-size: 0.7rem; color: var(--muted); font-family: var(--mono); letter-spacing: 0.05em; flex-shrink: 0;">
+    designed and produced by Kartik Mittal
+  </footer>
 
   <script>
     let lastParsed = null;
